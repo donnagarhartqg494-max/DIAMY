@@ -1,0 +1,1 @@
+import "./globals.css"; import type { Metadata } from "next"; export const metadata: Metadata={title:"DIAMOND AI — DIAMY",description:"Твой персональный ИИ-помощник"}; export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="ru"><body>{children}</body></html>}
