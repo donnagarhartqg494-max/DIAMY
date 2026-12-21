@@ -1,9 +1,10 @@
 # DIAMOND AI WEB — DIAMY
 
-Next.js 15 multi-provider AI chat starter for Vercel. Dark/cyan responsive UI, DIAMY mascot emotion, streaming chat and provider/model selector.
+Next.js 15 AI chat starter for Vercel. The app currently uses Groq only, with current GPT-OSS models.
 
-Providers: OpenAI, Groq, DeepSeek, OpenRouter and Together AI. Add API keys as server-only Vercel Environment Variables. Never use NEXT_PUBLIC_ for secrets.
+## Setup
+Add `GROQ_API_KEY` in Vercel → Settings → Environment Variables. Redeploy after saving. Never commit real API keys.
 
-Run locally: npm install; copy .env.example to .env.local; add provider keys; npm run dev.
+The Groq developer/free tier has rate limits and availability restrictions; it is not unlimited. Other providers are intentionally hidden until their keys and model access are configured.
 
-Deploy: import this private GitHub repository at https://vercel.com/new, select Next.js, add API keys and deploy. Cloud DIAMOND ID, cloud chat history, file analysis, image generation and voice features are not yet wired in this starter. API usage is billed separately by each provider.
+Cloud DIAMOND ID, cloud chat history, file analysis, image generation and voice features are not yet wired in this starter.
