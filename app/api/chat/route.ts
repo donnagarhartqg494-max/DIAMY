@@ -4,7 +4,26 @@ export const runtime = "nodejs";
 
 const GROQ_URL = "https://api.groq.com/openai/v1";
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
-const ALLOWED_MODELS = new Set(["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+const FALLBACK_MODEL = "openai/gpt-oss-20b";
+const ALLOWED_MODELS = new Set([DEFAULT_MODEL, FALLBACK_MODEL]);
+
+async function requestGroq(apiKey: string, model: string, messages: unknown[]) {
+  return fetch(`${GROQ_URL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      stream: true,
+      messages: [
+        { role: "system", content: "Ты DIAMY — дружелюбный русскоязычный ИИ-помощник DIAMOND AI. Отвечай ясно и полезно." },
+        ...messages,
+      ],
+    }),
+  });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,28 +42,20 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: "Некорректная история сообщений." }, { status: 400 });
     }
 
-    // Old deployed browser tabs may still send the retired Llama model ID.
-    // Normalize it server-side so they cannot trigger model_not_found.
-    const requestedModel = typeof model === "string" ? model : DEFAULT_MODEL;
-    const selectedModel = ALLOWED_MODELS.has(requestedModel)
-      ? requestedModel
-      : DEFAULT_MODEL;
+    const requested = typeof model === "string" ? model : DEFAULT_MODEL;
+    const selected = ALLOWED_MODELS.has(requested) ? requested : DEFAULT_MODEL;
 
-    const upstream = await fetch(`${GROQ_URL}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: selectedModel,
-        stream: true,
-        messages: [
-          { role: "system", content: "Ты DIAMY — дружелюбный русскоязычный ИИ-помощник DIAMOND AI. Отвечай ясно и полезно." },
-          ...messages,
-        ],
-      }),
-    });
+    let upstream = await requestGroq(apiKey, selected, messages);
+
+    // If the account cannot access the selected model, retry once with the
+    // smaller supported GPT-OSS model instead of returning model_not_found.
+    if (!upstream.ok && (upstream.status === 400 || upstream.status === 404)) {
+      const errorText = await upstream.clone().text();
+      if (errorText.includes("model_not_found") || errorText.includes("does not exist") || errorText.includes("do not have access")) {
+        const fallback = selected === FALLBACK_MODEL ? DEFAULT_MODEL : FALLBACK_MODEL;
+        upstream = await requestGroq(apiKey, fallback, messages);
+      }
+    }
 
     if (!upstream.ok) {
       const details = await upstream.text();
