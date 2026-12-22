@@ -1,1 +1,67 @@
-import{NextRequest}from"next/server";export const runtime="nodejs";const p:Record<string,{key:string,url:string,model:string}>={openai:{key:"OPENAI_API_KEY",url:"https://api.openai.com/v1",model:"gpt-4.1-mini"},groq:{key:"GROQ_API_KEY",url:"https://api.groq.com/openai/v1",model:"openai/gpt-oss-120b"},deepseek:{key:"DEEPSEEK_API_KEY",url:"https://api.deepseek.com/v1",model:"deepseek-chat"},openrouter:{key:"OPENROUTER_API_KEY",url:"https://openrouter.ai/api/v1",model:"openai/gpt-4o-mini"},together:{key:"TOGETHER_API_KEY",url:"https://api.together.xyz/v1",model:"meta-llama/Llama-3.3-70B-Instruct-Turbo"}};export async function POST(req:NextRequest){try{const{provider="openai",model,messages}=await req.json();const c=p[provider];if(!c)return Response.json({error:"Неизвестный провайдер"},{status:400});const key=process.env[c.key];if(!key)return Response.json({error:"Не задан "+c.key+" в переменных Vercel"},{status:503});if(!Array.isArray(messages)||!messages.length||messages.length>80)return Response.json({error:"Некорректная история"},{status:400});const r=await fetch(c.url+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({model:model||c.model,stream:true,messages:[{role:"system",content:"Ты DIAMY — дружелюбный русскоязычный ИИ-помощник DIAMOND AI."},...messages]})});if(!r.ok)return Response.json({error:"Ошибка провайдера: "+(await r.text()).slice(0,400)},{status:r.status});return new Response(r.body,{headers:{"Content-Type":"text/event-stream","Cache-Control":"no-cache, no-transform"}})}catch(e){return Response.json({error:e instanceof Error?e.message:"Ошибка сервера"},{status:500})}}
+import { NextRequest } from "next/server";
+
+export const runtime = "nodejs";
+
+const GROQ_URL = "https://api.groq.com/openai/v1";
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const ALLOWED_MODELS = new Set(["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+
+export async function POST(req: NextRequest) {
+  try {
+    const { provider = "groq", model, messages } = await req.json();
+
+    if (provider !== "groq") {
+      return Response.json({ error: "Сейчас доступен только Groq." }, { status: 400 });
+    }
+
+    const apiKey = process.env.GROQ_API_KEY;
+    if (!apiKey) {
+      return Response.json({ error: "Не задан GROQ_API_KEY в Vercel → Settings → Environment Variables." }, { status: 503 });
+    }
+
+    if (!Array.isArray(messages) || messages.length === 0 || messages.length > 80) {
+      return Response.json({ error: "Некорректная история сообщений." }, { status: 400 });
+    }
+
+    // Old deployed browser tabs may still send the retired Llama model ID.
+    // Normalize it server-side so they cannot trigger model_not_found.
+    const requestedModel = typeof model === "string" ? model : DEFAULT_MODEL;
+    const selectedModel = ALLOWED_MODELS.has(requestedModel)
+      ? requestedModel
+      : DEFAULT_MODEL;
+
+    const upstream = await fetch(`${GROQ_URL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: selectedModel,
+        stream: true,
+        messages: [
+          { role: "system", content: "Ты DIAMY — дружелюбный русскоязычный ИИ-помощник DIAMOND AI. Отвечай ясно и полезно." },
+          ...messages,
+        ],
+      }),
+    });
+
+    if (!upstream.ok) {
+      const details = await upstream.text();
+      return Response.json({ error: "Groq API: " + details.slice(0, 500) }, { status: upstream.status });
+    }
+
+    return new Response(upstream.body, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : "Внутренняя ошибка сервера." },
+      { status: 500 },
+    );
+  }
+}
