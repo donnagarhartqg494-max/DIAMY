@@ -34,3 +34,6 @@ textarea{font-size:16px}
  .actions{gap:6px}
  .actions select{font-size:12px}
 }
+
+.provider-label{display:inline-flex;align-items:center;justify-content:center;background:#142a38;color:#bff7ff;border:1px solid #275367;border-radius:9px;padding:8px 12px;font-size:13px}
+@media(max-width:700px){.provider-label{width:100%;min-height:39px}.actions{grid-template-columns:1fr 1fr}.actions select{grid-column:2}.provider-label{grid-column:1}.send{grid-column:1/-1}.top .menu-toggle{flex:0 0 38px}.top{gap:4px}.side{display:flex!important}.side:not(.side-open){visibility:hidden}.side.side-open{visibility:visible}}
