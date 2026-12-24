@@ -2,24 +2,45 @@ name: Build DIAMY unsigned IPA
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - "ios/**"
       - ".github/workflows/ios-unsigned-ipa.yml"
+permissions:
+  contents: read
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - name: Build unsigned iOS app
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Validate project
+        run: xcodebuild -list -project ios/DIAMY.xcodeproj
+      - name: Build for iPhone
         run: |
-          xcodebuild -project ios/DIAMY.xcodeproj -scheme DIAMY -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-      - name: Package unsigned IPA for Feather signing
+          set -o pipefail
+          xcodebuild -project ios/DIAMY.xcodeproj \
+            -scheme DIAMY \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DIAMY-build" \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
         run: |
+          set -e
+          APP="$RUNNER_TEMP/DIAMY-build/Build/Products/Release-iphoneos/DIAMY.app"
+          test -d "$APP"
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/DIAMY.app Payload/
-          /usr/bin/zip -qr DIAMY-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+          cp -R "$APP" Payload/DIAMY.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload DIAMY-unsigned.ipa
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
         with:
           name: DIAMY-unsigned-IPA
           path: DIAMY-unsigned.ipa
+          if-no-files-found: error
           retention-days: 7
