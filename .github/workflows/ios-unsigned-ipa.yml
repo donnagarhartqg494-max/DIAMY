@@ -1,0 +1,25 @@
+name: Build DIAMY unsigned IPA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-unsigned-ipa.yml"
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild -project ios/DIAMY.xcodeproj -scheme DIAMY -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA for Feather signing
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/DIAMY.app Payload/
+          /usr/bin/zip -qr DIAMY-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DIAMY-unsigned-IPA
+          path: DIAMY-unsigned.ipa
+          retention-days: 7
